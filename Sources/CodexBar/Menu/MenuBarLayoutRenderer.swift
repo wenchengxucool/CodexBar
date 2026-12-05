@@ -596,7 +596,8 @@ final class MenuBarLayoutRenderer {
             attributedTitle: spanningIcon.map {
                 Self.spanningIconTitle($0, title: result, font: font, options: options)
             } ?? result,
-            accessibilityLabel: accessibilityLabel,
+            accessibilityLabel: options.isStale
+                ? "\(accessibilityLabel), \(L("last_fetch_failed"))" : accessibilityLabel,
             leadingIcon: leadingIcon,
             statusImage: !options.highContrast && !options.isStale && !isTintActive && leadingIcon == nil
                 && result.string.filter(\.isNewline).count == max(0, renderedLines.count - 1)
@@ -1290,7 +1291,7 @@ final class MenuBarLayoutRenderer {
         for provider: UsageProvider?,
         options: MenuBarLayoutRenderOptions) -> NSColor?
     {
-        guard let provider, options.colorByProvider, !options.isHighlighted, !options.isStale, !options.highContrast,
+        guard let provider, options.colorByProvider, !options.isHighlighted, !options.highContrast,
               !options.appearanceName.localizedCaseInsensitiveContains("accessibility")
         else { return nil }
         let accent = ProviderAccentPalette.color(for: provider)

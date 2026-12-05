@@ -75,29 +75,18 @@ struct MenuBarProviderColorTests {
     }
 
     @Test
-    func `contrast policy falls back when highlighted stale or under high contrast`() {
+    func `contrast policy preserves stale accents but respects highlight and high contrast`() {
         let provider = UsageProvider.claude
-
-        // Highlighted (menu open) must fall back to monochrome
         let highlightedOptions = self.options(isHighlighted: true, colorByProvider: true)
-        let highlightedTint = MenuBarLayoutRenderer.effectiveProviderTintColor(
-            for: provider,
-            options: highlightedOptions)
-        #expect(highlightedTint == nil)
+        #expect(MenuBarLayoutRenderer.effectiveProviderTintColor(for: provider, options: highlightedOptions) == nil)
 
-        // Stale data must fall back to monochrome
+        let freshOptions = self.options(colorByProvider: true)
         let staleOptions = self.options(isStale: true, colorByProvider: true)
-        let staleTint = MenuBarLayoutRenderer.effectiveProviderTintColor(
-            for: provider,
-            options: staleOptions)
-        #expect(staleTint == nil)
+        #expect(MenuBarLayoutRenderer.effectiveProviderTintColor(for: provider, options: staleOptions)
+            == MenuBarLayoutRenderer.effectiveProviderTintColor(for: provider, options: freshOptions))
 
-        // High contrast mode must fall back to monochrome
         let highContrastOptions = self.options(colorByProvider: true, highContrast: true)
-        let highContrastTint = MenuBarLayoutRenderer.effectiveProviderTintColor(
-            for: provider,
-            options: highContrastOptions)
-        #expect(highContrastTint == nil)
+        #expect(MenuBarLayoutRenderer.effectiveProviderTintColor(for: provider, options: highContrastOptions) == nil)
     }
 
     @Test
@@ -324,25 +313,41 @@ struct MenuBarProviderColorTests {
             == .controlTextColor)
     }
 
-    @Test
-    func `color by provider falls back to monochrome when highlighted or stale`() {
+    @Test(arguments: ["aqua", "darkAqua"])
+    func `provider colors stay stable on failed refreshes while failure remains announced`(appearance: String) throws {
         let renderer = MenuBarLayoutRenderer()
-        let layout = MenuBarLayout(lines: [[.percent(window: .session)]])
-        let data = self.data(provider: .claude)
-
-        // Highlighted status item
-        let highlightedOptions = self.options(isHighlighted: true, colorByProvider: true)
-        let highlighted = renderer.render(layout: layout, data: data, icon: nil, options: highlightedOptions)
-        let highlightedColor = highlighted.attributedTitle.attribute(
-            .foregroundColor, at: 0, effectiveRange: nil) as? NSColor
-        #expect(highlightedColor == .controlTextColor)
-
-        // Stale data
-        let staleOptions = self.options(isStale: true, colorByProvider: true)
-        let stale = renderer.render(layout: layout, data: data, icon: nil, options: staleOptions)
-        let staleColor = stale.attributedTitle.attribute(
-            .foregroundColor, at: 0, effectiveRange: nil) as? NSColor
-        #expect(staleColor == .secondaryLabelColor)
+        let layout = MenuBarLayout(lines: [[.icon, .percent(window: .session)], [.percent(window: .weekly)]])
+        let icon = try #require(NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil))
+        icon.isTemplate = true
+        for provider in [UsageProvider.claude, .codex] {
+            let data = self.data(provider: provider)
+            let fresh = renderer.render(
+                layout: layout,
+                data: data,
+                icon: icon,
+                options: self.options(appearanceName: appearance, colorByProvider: true))
+            let stale = renderer.render(
+                layout: layout,
+                data: data,
+                icon: icon,
+                options: self.options(appearanceName: appearance, isStale: true, colorByProvider: true))
+            let expectedColor = MenuBarLayoutRenderer.effectiveProviderTintColor(
+                for: provider, options: self.options(appearanceName: appearance, colorByProvider: true))
+            #expect(expectedColor != nil)
+            for output in [fresh, stale] {
+                let color = output.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+                #expect(color == expectedColor)
+            }
+            #expect(!fresh.accessibilityLabel.contains(L("last_fetch_failed")))
+            #expect(stale.accessibilityLabel.contains(L("last_fetch_failed")))
+        }
+        let highlighted = renderer.render(
+            layout: MenuBarLayout(lines: [[.percent(window: .session)]]),
+            data: self.data(provider: .claude),
+            icon: nil,
+            options: self.options(appearanceName: appearance, isHighlighted: true, colorByProvider: true))
+        #expect(highlighted.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            == .controlTextColor)
     }
 
     // MARK: - Offscreen Proof PNG Generation
